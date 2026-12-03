@@ -362,6 +362,25 @@ describe('LearningNeedsService authorization and snapshots', () => {
     );
   });
 
+  it('writes the tutor email job in the same transaction as a successful share', async () => {
+    const currentBooking = booking('CAREER_BUSINESS', true);
+    if (!currentBooking.learningNeeds) throw new Error('Expected learning-needs fixture');
+    currentBooking.learningNeeds.draftRevision = 2;
+    currentBooking.learningNeeds.sharedFromDraftRevision = 1;
+    const tx = { learningNeeds: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) } };
+    const transaction = vi.fn().mockImplementation((callback) => callback(tx));
+    const learningNeedsShared = vi.fn();
+    const prisma = {
+      $transaction: transaction,
+      trialLessonBooking: { findUnique: async () => currentBooking },
+      userDmChannel: { findUnique: async () => null },
+    };
+    const service = new LearningNeedsService(prisma as never, { learningNeedsShared } as never);
+    await service.share('student-1', 'booking-1', 2);
+    expect(transaction).toHaveBeenCalledOnce();
+    expect(learningNeedsShared).toHaveBeenCalledWith(tx, 'needs-1');
+  });
+
   it('rejects saveDraft with conflicting draft revision', async () => {
     const currentBooking = booking('CAREER_BUSINESS', true);
     const prisma = {

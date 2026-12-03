@@ -4,6 +4,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ELearningNeedsSyncStatus, EPaymentStatus, Prisma } from '@mezon-tutors/db';
 import type {
@@ -15,6 +16,7 @@ import type {
   LearningNeedsSyncDto,
 } from '@mezon-tutors/shared';
 import { PrismaService } from '../../prisma/prisma.service';
+import { LessonEmailService } from '../lesson-email/lesson-email.service';
 import type {
   AssociateLearningNeedsChannelDto,
   LearningNeedsAnswersDto,
@@ -44,7 +46,7 @@ type BookingWithContext = Prisma.TrialLessonBookingGetPayload<{
 
 @Injectable()
 export class LearningNeedsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, @Optional() private readonly lessonEmailService?: LessonEmailService) {}
 
   async getForBooking(userId: string, bookingId: string): Promise<LearningNeedsBookingDto> {
     const booking = await this.getAuthorizedBooking(userId, bookingId);
@@ -169,7 +171,8 @@ export class LearningNeedsService {
     }
 
     const channel = await this.findPairChannel(booking.studentId, booking.tutor.userId);
-    const shareResult = await this.prisma.learningNeeds.updateMany({
+    const persistShare = async (tx: Prisma.TransactionClient) => {
+      const result = await tx.learningNeeds.updateMany({
       where: {
         id: record.id,
         draftRevision: expectedDraftRevision,
@@ -189,7 +192,15 @@ export class LearningNeedsService {
         lastSyncError: null,
         lastSyncAttemptAt: new Date(),
       },
-    });
+      });
+      if (result.count === 1) {
+        await this.lessonEmailService?.learningNeedsShared(tx, record.id);
+      }
+      return result;
+    };
+    const shareResult = this.lessonEmailService
+      ? await this.prisma.$transaction(persistShare)
+      : await persistShare(this.prisma as Prisma.TransactionClient);
     if (shareResult.count === 0) {
       const latest = await this.prisma.learningNeeds.findUnique({
         where: { id: record.id },

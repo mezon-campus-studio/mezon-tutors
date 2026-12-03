@@ -1,9 +1,11 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { LessonEmailService } from '../lesson-email/lesson-email.service';
+import { ESubscriptionEnrollmentStatus } from '@mezon-tutors/db';
 
 @Injectable()
 export class StudyGroupService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly lessonEmailService: LessonEmailService) {}
 
   async findAll(userId: string) {
     return this.prisma.group.findMany({
@@ -155,11 +157,15 @@ export class StudyGroupService {
 
     if (existingMember) return group;
 
-    await this.prisma.groupMember.create({
-      data: {
-        groupId: group.id,
-        userId,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.groupMember.create({ data: { groupId: group.id, userId } });
+      const enrollments = await tx.subscriptionEnrollment.findMany({
+        where: { groupId: group.id, status: ESubscriptionEnrollmentStatus.ACTIVE },
+        select: { id: true },
+      });
+      for (const enrollment of enrollments) {
+        await this.lessonEmailService.subscriptionConfirmed(tx, enrollment.id);
+      }
     });
 
     return group;
