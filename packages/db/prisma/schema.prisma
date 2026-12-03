@@ -7,6 +7,42 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum EmailJobStatus {
+  PENDING
+  QUEUED
+  PROCESSING
+  SENT
+  FAILED
+  CANCELLED
+  SKIPPED
+}
+
+model EmailJob {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dedupeKey         String         @unique @map("dedupe_key")
+  type              String
+  recipientUserId   String?        @map("recipient_user_id") @db.Uuid
+  recipientEmail    String         @map("recipient_email")
+  resourceType      String         @map("resource_type")
+  resourceId        String         @map("resource_id")
+  occurrenceKey     String?        @map("occurrence_key")
+  scheduledAt       DateTime       @map("scheduled_at")
+  payload           Json
+  status            EmailJobStatus @default(PENDING)
+  attempts          Int            @default(0)
+  lastError         String?        @map("last_error")
+  providerMessageId String?        @map("provider_message_id")
+  queuedAt          DateTime?      @map("queued_at")
+  processingAt      DateTime?      @map("processing_at")
+  sentAt            DateTime?      @map("sent_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  @@index([status, scheduledAt])
+  @@index([resourceType, resourceId, status])
+  @@map("email_jobs")
+}
+
 enum Role {
   STUDENT
   TUTOR
@@ -164,6 +200,7 @@ model User {
   role                   Role                    @default(STUDENT)
   email                  String?
   timezone               String                  @default("UTC")
+  locale                 String                  @default("vi")
   createdAt              DateTime                @default(now()) @map("created_at")
   tutorProfile           TutorProfile?
   trialLessonBookings    TrialLessonBooking[]
