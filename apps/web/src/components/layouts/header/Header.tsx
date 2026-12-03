@@ -95,6 +95,23 @@ export default function Header() {
   }, []);
 
   useEffect(() => {
+    const savedLocale = document.cookie.split('; ').find((entry) => entry.startsWith('NEXT_LOCALE='))?.split('=')[1];
+    if (!user?.id || !isAuthenticated) return;
+    if (savedLocale !== 'vi' && savedLocale !== 'en') {
+      if (user.locale === 'en') {
+        const isHttps = window.location.protocol === 'https:';
+        document.cookie = `NEXT_LOCALE=en; path=/; max-age=31536000; samesite=lax${isHttps ? '; secure' : ''}`;
+        router.refresh();
+      }
+      return;
+    }
+    if (user.locale === savedLocale) return;
+    void authService.updateLocale(savedLocale).then(() => {
+      setUser((current) => current?.id === user.id ? { ...current, locale: savedLocale } : current);
+    }).catch((error) => console.error('Failed to save email language preference', error));
+  }, [isAuthenticated, locale, router, setUser, user?.id, user?.locale]);
+
+  useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
       setScrolled(y > 4);
@@ -113,10 +130,18 @@ export default function Header() {
   
   
 
-  const handleLocaleChange = (newLocale: string) => {
+  const handleLocaleChange = async (newLocale: string) => {
     if (newLocale === locale) return;
     const isHttps = window.location.protocol === "https:";
     document.cookie = `NEXT_LOCALE=${newLocale}; path=/; max-age=31536000; samesite=lax${isHttps ? "; secure" : ""}`;
+    if (user?.id && (newLocale === 'vi' || newLocale === 'en')) {
+      try {
+        await authService.updateLocale(newLocale);
+        setUser((current) => current?.id === user.id ? { ...current, locale: newLocale } : current);
+      } catch (error) {
+        console.error('Failed to save email language preference', error);
+      }
+    }
     router.refresh();
   };
 

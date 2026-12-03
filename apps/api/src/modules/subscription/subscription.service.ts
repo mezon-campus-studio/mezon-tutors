@@ -57,6 +57,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { LessonSettlementService } from '../lesson-settlement/lesson-settlement.service';
 import { GoogleCalendarSyncService } from '../google-calendar/google-calendar-sync.service';
+import { LessonEmailService } from '../lesson-email/lesson-email.service';
 import { NotificationService } from '../notification/notification.service';
 import { PaymentCheckoutService } from '../payment/payment-checkout.service';
 import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
@@ -153,6 +154,7 @@ export class SubscriptionService {
     private readonly notificationService: NotificationService,
     private readonly lessonSettlementService: LessonSettlementService,
     private readonly googleCalendarSyncService: GoogleCalendarSyncService,
+    private readonly lessonEmailService: LessonEmailService,
   ) {}
 
   private rangesOverlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): boolean {
@@ -816,6 +818,8 @@ export class SubscriptionService {
         ),
       });
 
+      await this.lessonEmailService.subscriptionConfirmed(tx, created.id);
+
       return created;
     });
 
@@ -1164,6 +1168,10 @@ export class SubscriptionService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      await tx.emailJob.updateMany({
+        where: { resourceType: 'subscription', resourceId: enrollment.id, occurrenceKey: `${slotIndex}-${occurrence.startAt.toISOString()}`, type: { startsWith: 'reminder-' }, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } },
+        data: { status: 'CANCELLED' },
+      });
       await tx.cancelRescheduleReason.create({
         data: {
           studentId: enrollment.studentId,
@@ -1283,6 +1291,10 @@ export class SubscriptionService {
       await tx.subscriptionEnrollment.update({
         where: { id: enrollment.id },
         data: { weeklySlots: updatedSlots as unknown as Prisma.InputJsonValue },
+      });
+      await tx.emailJob.updateMany({
+        where: { resourceType: 'subscription', resourceId: enrollment.id, occurrenceKey: { startsWith: `${slotIndex}-` }, type: { startsWith: 'reminder-' }, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } },
+        data: { status: 'CANCELLED' },
       });
 
       await tx.cancelRescheduleReason.create({
@@ -1569,6 +1581,11 @@ export class SubscriptionService {
         where: { id: enrollment.id },
         data: { weeklySlots: updatedSlots as unknown as Prisma.InputJsonValue },
       });
+      await tx.emailJob.updateMany({
+        where: { resourceType: 'subscription', resourceId: enrollment.id, occurrenceKey: `${slotIndex}-${originalStartAt.toISOString()}`, type: { startsWith: 'reminder-' }, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } },
+        data: { status: 'CANCELLED' },
+      });
+      await this.lessonEmailService.subscriptionConfirmed(tx, enrollment.id);
 
       await tx.cancelRescheduleReason.create({
         data: {

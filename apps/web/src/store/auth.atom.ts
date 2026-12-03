@@ -22,6 +22,7 @@ export type AuthUser = {
   role?: string | null;
   idToken?: string | null;
   timezone?: string | null;
+  locale?: string | null;
 };
 
 export type AuthUserSource = {
@@ -36,6 +37,7 @@ export type AuthUserSource = {
   role?: string | null;
   idToken?: string | null;
   timezone?: string | null;
+  locale?: string | null;
 };
 
 export function toAuthUser(source: AuthUserSource): AuthUser {
@@ -50,6 +52,7 @@ export function toAuthUser(source: AuthUserSource): AuthUser {
     role: source.role ?? null,
     idToken: source.idToken ?? null,
     timezone: source.timezone ?? null,
+    locale: source.locale ?? null,
   };
 }
 

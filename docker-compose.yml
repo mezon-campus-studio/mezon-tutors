@@ -13,5 +13,14 @@ services:
     ports:
       - 6543:5432
 
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+
 volumes:
   postgres-data:
+  redis-data:

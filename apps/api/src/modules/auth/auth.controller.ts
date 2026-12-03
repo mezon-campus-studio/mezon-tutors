@@ -20,6 +20,7 @@ import { MezonCallbackQueryDto } from './dto/mezon-callback-query.dto';
 import { MezonChannelAppLoginDto } from './dto/mezon-channel-app-login.dto';
 import { MezonChannelAppService } from './services/mezon-channel-app.service';
 import { UpdateUserTimezoneDto } from './dto/update-user-timezone.dto';
+import { UpdateUserLocaleDto } from './dto/update-user-locale.dto';
 import type { AuthUserPayload } from './interfaces/auth.interfaces';
 
 const REFRESH_TOKEN_MAX_AGE = 1000 * 60 * 60 * 24 * 30;
@@ -246,6 +247,13 @@ export class AuthController {
   async updateTimezone(@Req() req: Request, @Body() body: UpdateUserTimezoneDto) {
     const user = req.user as AuthUserPayload;
     return this.authService.updateUserTimezone(user.sub, body.timezone);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Put('me/locale')
+  async updateLocale(@Req() req: Request, @Body() body: UpdateUserLocaleDto) {
+    const user = req.user as AuthUserPayload;
+    return this.authService.updateUserLocale(user.sub, body.locale);
   }
 
   @Post('logout')
