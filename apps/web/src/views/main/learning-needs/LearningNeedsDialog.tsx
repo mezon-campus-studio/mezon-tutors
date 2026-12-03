@@ -1278,7 +1278,10 @@ function PreferencesStep({
             onValueChange={(value) => setField('nativeLanguage', value || null)}
           >
             <SelectTrigger className="w-full">
-              <SelectValue placeholder={t('fields.selectLanguage')} />
+              <SelectValue placeholder={t('fields.selectLanguage')}>
+                {(value: string | null) =>
+                  value ? languageLabel(t, value) : t('fields.selectLanguage')}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent align="start">
               {languageOptions.map((language) => (

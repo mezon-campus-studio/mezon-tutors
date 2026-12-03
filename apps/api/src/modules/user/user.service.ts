@@ -46,6 +46,13 @@ export class UserService {
     });
   }
 
+  async updateLocale(userId: string, locale: 'vi' | 'en'): Promise<User> {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { locale },
+    });
+  }
+
   async findRoleById(userId: string): Promise<Role | null> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
