@@ -39,6 +39,7 @@ import { StudyGroupModule } from './modules/study-group/study-group.module';
 import { LearningLogModule } from './modules/learning-log/learning-log.module';
 import { CommunityModule } from './modules/community/community.module';
 import { LearningNeedsModule } from './modules/learning-needs/learning-needs.module';
+import { LessonEmailModule } from './modules/lesson-email/lesson-email.module';
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { LearningNeedsModule } from './modules/learning-needs/learning-needs.mod
     ScheduleModule.forRoot(),
     SharedModule,
     PrismaModule,
+    LessonEmailModule,
     CommonModule,
     AuthModule,
     TutorProfileModule,
