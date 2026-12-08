@@ -1,15 +1,29 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { AppConfigService } from '../../shared/services/app-config.service';
 import { ChannelMessageContent, ChannelType, MezonClient } from 'mezon-sdk';
 import { User as MezonUser } from 'mezon-sdk/dist/cjs/mezon-client/structures/User';
 import { TextChannel } from 'mezon-sdk/dist/cjs/mezon-client/structures/TextChannel';
 import { Message } from 'mezon-sdk/dist/cjs/mezon-client/structures/Message';
 
+type SdkSocketManagerState = {
+  isOpen(): boolean;
+  closeSocket(): void;
+  isRetrying?: boolean;
+  isHardDisconnect?: boolean;
+};
+
 @Injectable()
-export class MezonBotService implements OnModuleInit {
+export class MezonBotService implements OnModuleInit, OnModuleDestroy {
+  private static readonly WATCHDOG_INTERVAL_MS = 60_000;
+  private static readonly RELOGIN_COOLDOWN_MS = 5 * 60_000;
+  private static readonly STALLED_RECONNECT_MS = 10 * 60_000;
+
   private client: MezonClient;
-  private loggedIn = false;
-  private connecting = false;
+  private connectedOnce = false;
+  private reconnecting = false;
+  private nextReloginAllowedAt = 0;
+  private disconnectedSince: number | null = null;
+  private watchdog?: ReturnType<typeof setInterval>;
 
   constructor(private readonly appConfig: AppConfigService) {
     if (!this.isConfigured()) {
@@ -30,53 +44,89 @@ export class MezonBotService implements OnModuleInit {
       return;
     }
 
-    void this.connectWithRetry();
+    void this.relogin();
+    this.watchdog = setInterval(() => {
+      this.checkConnection().catch((error) => {
+        console.error('[MezonBot] Connection watchdog failed:', error);
+      });
+    }, MezonBotService.WATCHDOG_INTERVAL_MS);
   }
 
-  async login(): Promise<void> {
-    if (this.loggedIn) {
+  onModuleDestroy() {
+    if (this.watchdog) {
+      clearInterval(this.watchdog);
+      this.watchdog = undefined;
+    }
+  }
+
+  private sdkSocketManager(): SdkSocketManagerState | undefined {
+    const socketManager = (this.client as unknown as { socketManager?: SdkSocketManagerState })
+      .socketManager;
+    if (typeof socketManager?.isOpen !== 'function' || typeof socketManager.closeSocket !== 'function') {
+      return undefined;
+    }
+    return socketManager;
+  }
+
+  private async checkConnection(): Promise<void> {
+    if (this.reconnecting) {
       return;
     }
 
-    try {
-      await this.client.login();
-      this.loggedIn = true;
-    } catch (error) {
-      console.error('Error initializing MezonBotService:', error);
-      throw error;
-    }
-  }
-
-  private async connectWithRetry(): Promise<void> {
-    if (this.connecting) {
-      return;
-    }
-    this.connecting = true;
-
-    const maxDelayMs = 60_000;
-    let attempt = 0;
-
-    try {
-      while (!this.loggedIn) {
-        try {
-          await this.login();
-          console.info('[MezonBot] Connected to Mezon gateway');
-        } catch {
-          attempt += 1;
-          const delayMs = Math.min(5_000 * 2 ** (attempt - 1), maxDelayMs);
-          console.error(
-            `[MezonBot] Connection cycle ${attempt} failed; retrying in ${delayMs / 1000}s`
-          );
-          await this.sleep(delayMs);
-        }
+    const socketManager = this.sdkSocketManager();
+    if (!socketManager) {
+      if (!this.connectedOnce && Date.now() >= this.nextReloginAllowedAt) {
+        await this.relogin();
       }
-    } finally {
-      this.connecting = false;
+      return;
     }
+
+    if (socketManager.isOpen()) {
+      this.disconnectedSince = null;
+      return;
+    }
+
+    const now = Date.now();
+    this.disconnectedSince ??= now;
+
+    if (socketManager.isRetrying || now < this.nextReloginAllowedAt) {
+      return;
+    }
+
+    const downForMs = now - this.disconnectedSince;
+    const sdkGaveUp = socketManager.isHardDisconnect === true;
+    const sdkStalled = downForMs >= MezonBotService.STALLED_RECONNECT_MS;
+    if (!sdkGaveUp && !sdkStalled) {
+      return;
+    }
+
+    console.warn(
+      `[MezonBot] Gateway down for ${Math.round(downForMs / 1000)}s (SDK ${sdkGaveUp ? 'gave up' : 'stalled'}); logging in again`
+    );
+    await this.relogin();
   }
 
-  private sleep(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  private async relogin(): Promise<void> {
+    if (this.reconnecting) {
+      return;
+    }
+    this.reconnecting = true;
+
+    try {
+      this.sdkSocketManager()?.closeSocket();
+      await this.client.login();
+      this.connectedOnce = true;
+      this.disconnectedSince = null;
+      console.info('[MezonBot] Connected to Mezon gateway');
+    } catch (error) {
+      this.nextReloginAllowedAt = Date.now() + MezonBotService.RELOGIN_COOLDOWN_MS;
+      console.error(
+        `[MezonBot] Login failed; next attempt in ${MezonBotService.RELOGIN_COOLDOWN_MS / 60_000} min:`,
+        error instanceof Error ? error.message : error
+      );
+    } finally {
+      this.reconnecting = false;
+    }
   }
 
   isConfigured() {
