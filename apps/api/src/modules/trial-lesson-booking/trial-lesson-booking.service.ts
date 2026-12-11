@@ -43,6 +43,7 @@ import {
   ESubscriptionLessonSlotStatus,
   normalizeSubscriptionSlotStatus,
 } from '@mezon-tutors/shared'
+import { randomUUID } from 'node:crypto'
 import dayjs = require('dayjs')
 import utc = require('dayjs/plugin/utc')
 import timezone = require('dayjs/plugin/timezone')
@@ -69,6 +70,7 @@ import { AppSettingsService } from '../app-settings/app-settings.service'
 import { NotificationService } from '../notification/notification.service'
 import { LessonSettlementService } from '../lesson-settlement/lesson-settlement.service'
 import { GoogleCalendarSyncService } from '../google-calendar/google-calendar-sync.service'
+import { LessonEmailService } from '../lesson-email/lesson-email.service'
 
 @Injectable()
 export class TrialLessonBookingService {
@@ -81,11 +83,13 @@ export class TrialLessonBookingService {
     private readonly notificationService: NotificationService,
     private readonly lessonSettlementService: LessonSettlementService,
     private readonly googleCalendarSyncService: GoogleCalendarSyncService,
+    private readonly lessonEmailService: LessonEmailService,
   ) {}
 
   async getTutorBookingRequests(
     tutorUserId: string,
     options?: {
+      bookingId?: string
       status?: ETrialLessonStatus
       statusIn?: ETrialLessonStatus[]
       orderBy?: 'startAt' | 'createdAt'
@@ -176,6 +180,7 @@ export class TrialLessonBookingService {
 
     const where: Prisma.TrialLessonBookingWhereInput = {
       tutorId: tutor.id,
+      ...(options?.bookingId ? { id: options.bookingId } : {}),
       ...statusWhere,
       ...(paymentWhere ?? {}),
     }
@@ -1778,6 +1783,8 @@ export class TrialLessonBookingService {
         ),
       })
 
+      await this.lessonEmailService.trialConfirmed(tx, created.id)
+
       return created
     })
 
@@ -1954,6 +1961,11 @@ export class TrialLessonBookingService {
           durationMinutes: dto.durationMinutes,
         },
       })
+      await tx.emailJob.updateMany({
+        where: { resourceType: 'trial', resourceId: booking.id, occurrenceKey: `${booking.id}-${originalStartAt.toISOString()}`, type: { startsWith: 'reminder-' }, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } },
+        data: { status: 'CANCELLED' },
+      })
+      await this.lessonEmailService.trialReminders(tx, booking.id, randomUUID())
 
       await tx.cancelRescheduleReason.create({
         data: {
@@ -2238,6 +2250,10 @@ export class TrialLessonBookingService {
           cancelReason: reasonTrimmed || null,
           cancelMessage: messageTrimmed,
         },
+      })
+      await tx.emailJob.updateMany({
+        where: { resourceType: 'trial', resourceId: booking.id, type: { startsWith: 'reminder-' }, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } },
+        data: { status: 'CANCELLED' },
       })
 
       if (reasonTrimmed) {

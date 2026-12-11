@@ -215,6 +215,7 @@ export class AuthService {
         avatar: updated.avatar,
         email: mezonUser.email ?? null,
         timezone: updated.timezone ?? null,
+        locale: updated.locale,
       },
       tokens,
       idToken: tokenData.id_token ?? null,
@@ -434,6 +435,7 @@ export class AuthService {
       avatar: user.avatar || null,
       email: user.email ?? null,
       timezone: user.timezone ?? null,
+      locale: user.locale,
       idToken: idToken ?? null,
     };
   }
@@ -443,6 +445,11 @@ export class AuthService {
     return {
       timezone: user.timezone ?? null,
     };
+  }
+
+  async updateUserLocale(userId: string, locale: 'vi' | 'en') {
+    const user = await this.userService.updateLocale(userId, locale);
+    return { locale: user.locale };
   }
 
   async handleMezonCallback(code: string, state?: string, timezone?: string) {
@@ -468,6 +475,7 @@ export class AuthService {
         avatar: user.avatar,
         email: mezonUser.email ?? null,
         timezone: user.timezone ?? null,
+        locale: user.locale,
       },
       tokens,
       idToken: tokenData.id_token ?? null,

@@ -21,6 +21,7 @@ export type AuthUser = {
   role?: string;
   idToken?: string | null;
   timezone?: string | null;
+  locale?: string | null;
 };
 
 export type ExchangeResponse = {
@@ -40,6 +41,7 @@ export type MeResponse = {
   avatar?: string | null;
   role?: string;
   timezone?: string | null;
+  locale?: string | null;
   idToken?: string | null;
 };
 
@@ -64,6 +66,10 @@ class AuthService {
     return apiClient.put<{ timezone: string | null }>("/auth/me/timezone", {
       timezone,
     });
+  }
+
+  async updateLocale(locale: 'vi' | 'en'): Promise<{ locale: string }> {
+    return apiClient.put<{ locale: string }>("/auth/me/locale", { locale });
   }
 
   async refreshToken(): Promise<{ accessToken: string }> {

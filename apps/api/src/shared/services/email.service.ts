@@ -1,4 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Resend } from 'resend';
 import { AppConfigService } from './app-config.service';
 import { ContentReviewer, IdentityChecklist } from '../types';
@@ -246,6 +248,12 @@ const TEMPLATE_EMAIL = {
 
 const EMAIL_SENDER_NAME = 'Mezonly';
 
+export class LessonEmailProviderError extends Error {
+  constructor(message: string, readonly statusCode?: number) {
+    super(message);
+  }
+}
+
 @Injectable()
 export class EmailService {
   private readonly resend: Resend;
@@ -257,6 +265,43 @@ export class EmailService {
 
   private get fromAddress(): string {
     return `${EMAIL_SENDER_NAME} <${this.config.resendFromEmail}>`;
+  }
+
+  /** Queue deliveries must surface provider errors so BullMQ can retry them. */
+  async sendLessonEmail(message: {
+    to: string;
+    subject: string;
+    html: string;
+    text: string;
+    idempotencyKey: string;
+  }): Promise<string> {
+    const logo = readFileSync(resolve(__dirname, '../../../assets/mezonly-logo-fullcolor-email.png'));
+    // Outbox rows created before the CID change may still contain a localhost image URL.
+    const html = message.html.replace(
+      /(<img src=")[^"]+(" width="210" height="46" alt="Mezonly")/,
+      '$1cid:mezonly-logo$2',
+    );
+    const { data, error } = await this.resend.emails.send(
+      {
+        from: this.fromAddress,
+        to: message.to,
+        subject: message.subject,
+        html,
+        text: message.text,
+        attachments: [{
+          filename: 'mezonly-logo.png',
+          content: logo.toString('base64'),
+          contentType: 'image/png',
+          contentId: 'mezonly-logo',
+        }],
+      },
+      { idempotencyKey: message.idempotencyKey },
+    );
+    if (error || !data?.id) {
+      throw new LessonEmailProviderError(error?.message ?? 'Resend did not return a message ID',
+        error && 'statusCode' in error && typeof error.statusCode === 'number' ? error.statusCode : undefined);
+    }
+    return data.id;
   }
 
   async sendApprovalEmail(

@@ -27,6 +27,7 @@ import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
 import { transactionEconomicsFromGrossTutorFee } from '../wallet/transaction-economics';
 import { TrialLessonBookingService } from '../trial-lesson-booking/trial-lesson-booking.service';
 import { GoogleCalendarSyncService } from '../google-calendar/google-calendar-sync.service';
+import { LessonEmailService } from '../lesson-email/lesson-email.service';
 
 type GatewayQuery = Record<string, string | string[] | undefined>;
 type LessonCheckoutKind = 'trial' | 'subscription';
@@ -79,6 +80,7 @@ export class WebhookService {
     private readonly walletCheckoutService: WalletCheckoutService,
     private readonly trialLessonBookingService: TrialLessonBookingService,
     private readonly googleCalendarSyncService: GoogleCalendarSyncService,
+    private readonly lessonEmailService: LessonEmailService,
   ) {}
 
   private lessonCheckoutCancelUrl(
@@ -645,6 +647,7 @@ export class WebhookService {
       const didUpdateBooking = updateBookingResult.count > 0;
 
       if (didUpdateBooking && isSucceeded && !slotConflictOnSuccess) {
+        await this.lessonEmailService.trialConfirmed(tx, booking.id);
         const economics = transactionEconomicsFromGrossTutorFee(
           booking.grossAmount,
           booking.tutorAmount,
@@ -826,6 +829,7 @@ export class WebhookService {
       const didUpdateEnrollment = updateEnrollmentResult.count > 0;
 
       if (didUpdateEnrollment && isSucceeded && !slotConflictOnSuccess) {
+        await this.lessonEmailService.subscriptionConfirmed(tx, enrollment.id);
         const economics = transactionEconomicsFromGrossTutorFee(
           enrollment.grossAmount,
           enrollment.tutorAmount,

@@ -178,6 +178,7 @@
       "reschedule": {
         "success": "Lesson rescheduled successfully.",
         "failed": "Could not reschedule the lesson. Please try another time.",
+        "messageFailed": "The lesson was rescheduled, but the tutor notification could not be sent.",
         "within12Hours": "Reschedule is only available more than 12 hours before the lesson starts.",
         "alreadyRequested": "A reschedule request was already submitted for this lesson."
       }

@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { ConfigModule } from '@nestjs/config';
+import { ConditionalModule, ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { PrismaModule } from './prisma/prisma.module';
 import { SharedModule } from './shared/shared.module';
@@ -38,6 +38,9 @@ import { CommonModule } from './common/common.module';
 import { StudyGroupModule } from './modules/study-group/study-group.module';
 import { LearningLogModule } from './modules/learning-log/learning-log.module';
 import { CommunityModule } from './modules/community/community.module';
+import { LearningNeedsModule } from './modules/learning-needs/learning-needs.module';
+import { LessonEmailModule } from './modules/lesson-email/lesson-email.module';
+import { LessonEmailQueueModule } from './modules/lesson-email/lesson-email-queue.module';
 
 @Module({
   imports: [
@@ -56,6 +59,11 @@ import { CommunityModule } from './modules/community/community.module';
     ScheduleModule.forRoot(),
     SharedModule,
     PrismaModule,
+    LessonEmailModule,
+    ConditionalModule.registerWhen(
+      LessonEmailQueueModule,
+      (env) => env.LESSON_EMAIL_ENABLED === 'true',
+    ),
     CommonModule,
     AuthModule,
     TutorProfileModule,
@@ -86,6 +94,7 @@ import { CommunityModule } from './modules/community/community.module';
     StudyGroupModule,
     LearningLogModule,
     CommunityModule,
+    LearningNeedsModule,
   ],
   controllers: [HealthController],
   providers: [
