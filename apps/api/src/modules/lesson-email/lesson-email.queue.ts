@@ -94,7 +94,27 @@ export class LessonEmailPublisher {
     });
     for (const row of rows) {
       const job = await this.queue.getJob(row.id);
-      if (job) continue;
+      if (job) {
+        const state = await job.getState();
+        if (state === 'failed') {
+          await this.prisma.emailJob.updateMany({
+            where: { id: row.id, status: EmailJobStatus.QUEUED },
+            data: {
+              status: EmailJobStatus.FAILED,
+              queuedAt: null,
+              lastError: job.failedReason || 'BullMQ exhausted all attempts before delivery',
+            },
+          });
+          continue;
+        }
+        if (state !== 'completed') continue;
+        try {
+          await job.remove();
+        } catch (error) {
+          this.logger.warn(`Could not remove completed email job ${row.id}: ${error}`);
+          continue;
+        }
+      }
       await this.prisma.emailJob.updateMany({
         where: { id: row.id, status: EmailJobStatus.QUEUED },
         data: { status: EmailJobStatus.PENDING, queuedAt: null },
