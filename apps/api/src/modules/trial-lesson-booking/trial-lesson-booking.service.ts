@@ -43,6 +43,7 @@ import {
   ESubscriptionLessonSlotStatus,
   normalizeSubscriptionSlotStatus,
 } from '@mezon-tutors/shared'
+import { randomUUID } from 'node:crypto'
 import dayjs = require('dayjs')
 import utc = require('dayjs/plugin/utc')
 import timezone = require('dayjs/plugin/timezone')
@@ -88,6 +89,7 @@ export class TrialLessonBookingService {
   async getTutorBookingRequests(
     tutorUserId: string,
     options?: {
+      bookingId?: string
       status?: ETrialLessonStatus
       statusIn?: ETrialLessonStatus[]
       orderBy?: 'startAt' | 'createdAt'
@@ -178,6 +180,7 @@ export class TrialLessonBookingService {
 
     const where: Prisma.TrialLessonBookingWhereInput = {
       tutorId: tutor.id,
+      ...(options?.bookingId ? { id: options.bookingId } : {}),
       ...statusWhere,
       ...(paymentWhere ?? {}),
     }
@@ -1962,7 +1965,7 @@ export class TrialLessonBookingService {
         where: { resourceType: 'trial', resourceId: booking.id, occurrenceKey: `${booking.id}-${originalStartAt.toISOString()}`, type: { startsWith: 'reminder-' }, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } },
         data: { status: 'CANCELLED' },
       })
-      await this.lessonEmailService.trialConfirmed(tx, booking.id)
+      await this.lessonEmailService.trialReminders(tx, booking.id, randomUUID())
 
       await tx.cancelRescheduleReason.create({
         data: {

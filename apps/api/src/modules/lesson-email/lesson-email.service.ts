@@ -221,16 +221,37 @@ export class LessonEmailService {
         },
         batch
       );
+    }
+    if (batch.length) await tx.emailJob.createMany({ data: batch, skipDuplicates: true });
+    await this.trialReminders(tx, bookingId);
+  }
+
+  async trialReminders(tx: Db, bookingId: string, scheduleRevision?: string): Promise<void> {
+    if (!this.enabled) return;
+    const booking = await tx.trialLessonBooking.findUnique({
+      where: { id: bookingId },
+      include: { student: true, tutor: { include: { user: true } } },
+    });
+    if (!booking) return;
+    const now = new Date();
+    const batch: EmailInsert[] = [];
+    const frontend = process.env.FRONTEND_URL || 'http://localhost:3000';
+    for (const user of [
+      booking.student,
+      { ...booking.tutor.user, email: booking.tutor.user.email ?? booking.tutor.email },
+    ]) {
+      const url = `${frontend}${user.id === booking.tutor.userId ? ROUTES.DASHBOARD.TRIAL_BOOKING_DETAIL(booking.id) : ROUTES.DASHBOARD.MY_LESSONS}`;
       await this.reminders(
         tx,
         'trial',
         booking.id,
         `${booking.id}-${booking.startAt.toISOString()}`,
         booking.startAt,
-        item.user,
+        user,
         url,
         now,
-        batch
+        batch,
+        scheduleRevision
       );
     }
     if (batch.length) await tx.emailJob.createMany({ data: batch, skipDuplicates: true });
@@ -288,12 +309,35 @@ export class LessonEmailService {
         batch
       );
     }
+    if (batch.length) await tx.emailJob.createMany({ data: batch, skipDuplicates: true });
+    await this.subscriptionReminders(tx, enrollmentId);
+  }
+
+  async subscriptionReminders(
+    tx: Db,
+    enrollmentId: string,
+    options: { slotIndex?: number; recipientUserId?: string } = {}
+  ): Promise<void> {
+    if (!this.enabled) return;
+    const enrollment = await tx.subscriptionEnrollment.findUnique({
+      where: { id: enrollmentId },
+      include: {
+        student: true,
+        tutor: { include: { user: true } },
+        group: { include: { members: { include: { user: true } } } },
+      },
+    });
+    if (!enrollment) return;
+    const now = new Date();
+    const batch: EmailInsert[] = [];
+    const frontend = process.env.FRONTEND_URL || 'http://localhost:3000';
     const slots = enrollment.weeklySlots as unknown as Array<{
       dayOfWeek: number;
       startTime: string;
       durationMinutes: number;
       date?: string;
       status?: ESubscriptionLessonSlotStatus;
+      emailScheduleRevision?: string;
     }>;
     const students = [
       enrollment.student,
@@ -305,8 +349,9 @@ export class LessonEmailService {
     };
     const recipients = [
       ...new Map([...students, tutorUser].map((user) => [user.id, user])).values(),
-    ];
+    ].filter((user) => !options.recipientUserId || user.id === options.recipientUserId);
     for (const occurrence of subscriptionConcreteOccurrencesSorted(slots, DEFAULT_TIMEZONE)) {
+      if (options.slotIndex !== undefined && occurrence.slotIndex !== options.slotIndex) continue;
       const status = slots[occurrence.slotIndex]?.status;
       if (status && status !== ESubscriptionLessonSlotStatus.SCHEDULED) continue;
       const key = `${occurrence.slotIndex}-${occurrence.startAt.toISOString()}`;
@@ -321,7 +366,8 @@ export class LessonEmailService {
           user,
           url,
           now,
-          batch
+          batch,
+          slots[occurrence.slotIndex]?.emailScheduleRevision
         );
       }
     }
@@ -337,7 +383,8 @@ export class LessonEmailService {
     user: { id: string; email: string | null; timezone: string | null; locale?: string | null },
     url: string,
     now: Date,
-    batch: EmailInsert[]
+    batch: EmailInsert[],
+    scheduleRevision?: string
   ): Promise<void> {
     for (const offset of OFFSETS) {
       const scheduledAt = new Date(startAt.getTime() - offset.ms);
@@ -345,7 +392,7 @@ export class LessonEmailService {
       await this.create(
         tx,
         {
-          key: `${kind}-${resourceId}-${occurrenceKey}-reminder-${offset.key}-${user.id}`,
+          key: `${kind}-${resourceId}-${occurrenceKey}-reminder-${offset.key}-${user.id}${scheduleRevision ? `-${scheduleRevision}` : ''}`,
           recipient: user,
           type: `reminder-${offset.key}`,
           resourceType: kind,

@@ -68,6 +68,7 @@ import { AppSettingsService } from '../app-settings/app-settings.service';
 import type { CreateSubscriptionEnrollmentBodyDto } from './dto/create-subscription-enrollment.dto';
 import type { CancelSubscriptionSlotBodyDto } from './dto/cancel-subscription-slot.dto';
 import type { RescheduleSubscriptionSlotBodyDto } from './dto/reschedule-subscription-slot.dto';
+import { randomUUID } from 'node:crypto';
 import dayjs = require('dayjs');
 import utc = require('dayjs/plugin/utc');
 import timezone = require('dayjs/plugin/timezone');
@@ -1564,6 +1565,7 @@ export class SubscriptionService {
             startTime: payload.startTime,
             durationMinutes,
             status: ESubscriptionLessonSlotStatus.SCHEDULED,
+            emailScheduleRevision: randomUUID(),
           }
         : s
     );
@@ -1585,7 +1587,7 @@ export class SubscriptionService {
         where: { resourceType: 'subscription', resourceId: enrollment.id, occurrenceKey: `${slotIndex}-${originalStartAt.toISOString()}`, type: { startsWith: 'reminder-' }, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } },
         data: { status: 'CANCELLED' },
       });
-      await this.lessonEmailService.subscriptionConfirmed(tx, enrollment.id);
+      await this.lessonEmailService.subscriptionReminders(tx, enrollment.id, { slotIndex });
 
       await tx.cancelRescheduleReason.create({
         data: {

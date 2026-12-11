@@ -164,7 +164,7 @@ export class StudyGroupService {
         select: { id: true },
       });
       for (const enrollment of enrollments) {
-        await this.lessonEmailService.subscriptionConfirmed(tx, enrollment.id);
+        await this.lessonEmailService.subscriptionReminders(tx, enrollment.id, { recipientUserId: userId });
       }
     });
 

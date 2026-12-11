@@ -178,6 +178,7 @@
       "reschedule": {
         "success": "Đã đổi lịch buổi học thành công.",
         "failed": "Không thể đổi lịch. Vui lòng chọn khung giờ khác.",
+        "messageFailed": "Đã đổi lịch buổi học nhưng không gửi được thông báo cho gia sư.",
         "within12Hours": "Chỉ có thể đổi lịch khi còn hơn 12 tiếng trước giờ học.",
         "alreadyRequested": "Buổi học này đã có yêu cầu đổi lịch."
       }

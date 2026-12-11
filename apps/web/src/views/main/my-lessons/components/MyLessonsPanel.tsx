@@ -1055,7 +1055,7 @@ export default function MyLessonsPanel({
           }),
         }).catch((dmError) => {
           console.error("DM Error:", dmError);
-          toast.error(t("panels.lessons.cancellation.dialog.messageFailed"));
+          toast.error(t("panels.lessons.reschedule.messageFailed"));
         });
       }
     } catch (error) {
