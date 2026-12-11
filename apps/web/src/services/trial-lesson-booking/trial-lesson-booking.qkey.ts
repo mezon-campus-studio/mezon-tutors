@@ -40,12 +40,13 @@ export const trialLessonBookingQueryKey = {
   currentBooking: (tutorId: string) =>
     ["trial-lesson-booking-current-booking", tutorId] as const,
   pendingPayments: () => ["trial-lesson-booking-pending-payments"] as const,
-  myRequests: (status?: string, page?: number, limit?: number) =>
+  myRequests: (status?: string, page?: number, limit?: number, bookingId?: string) =>
     [
       "trial-lesson-booking-my-requests",
       status ?? "all",
       page ?? 1,
       limit ?? 10,
+      bookingId ?? "",
     ] as const,
   detail: (bookingId: string) =>
     ["trial-lesson-booking-detail", bookingId] as const,

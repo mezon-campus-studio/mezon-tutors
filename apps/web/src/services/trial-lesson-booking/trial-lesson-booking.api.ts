@@ -344,12 +344,14 @@ export const trialLessonBookingApi = {
   },
 
   async getMyTrialLessonBookingRequests(params?: {
+    bookingId?: string;
     status?: TrialLessonBookingRequestStatusFilter;
     statusIn?: TrialLessonBookingRequestStatusFilter[];
     page?: number;
     limit?: number;
   }): Promise<TrialLessonBookingRequestsResponse> {
     const query: Record<string, string | number | undefined> = {
+      bookingId: params?.bookingId,
       page: params?.page,
       limit: params?.limit,
     };
@@ -554,6 +556,7 @@ export function useCreateTrialLessonBookingMutation() {
 
 export function useGetMyTrialLessonBookingRequests(
   params?: {
+    bookingId?: string;
     status?: TrialLessonBookingRequestStatusFilter;
     statusIn?: TrialLessonBookingRequestStatusFilter[];
     page?: number;
@@ -569,6 +572,7 @@ export function useGetMyTrialLessonBookingRequests(
       statusKey,
       params?.page,
       params?.limit,
+      params?.bookingId,
     ),
     queryFn: () =>
       trialLessonBookingApi.getMyTrialLessonBookingRequests(params),

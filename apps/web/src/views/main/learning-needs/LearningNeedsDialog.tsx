@@ -558,7 +558,7 @@ export function LearningNeedsDialog({
             {formError}
           </div>
         ) : null}
-        {data?.shared && !data.channelId ? (
+        {data?.canEdit && data.shared && !data.channelId ? (
           <div
             role={data.sync.status === 'FAILED' ? 'alert' : 'status'}
             aria-live="polite"

@@ -219,6 +219,7 @@ describe('LearningNeedsService authorization and snapshots', () => {
           userDmChannelId: 'channel-db-id',
           syncStatus: ELearningNeedsSyncStatus.SYNCED,
           sharedAt: { not: null },
+          trialLessonBooking: { status: { not: ETrialLessonStatus.CANCELLED } },
         },
         orderBy: { sharedAt: 'desc' },
       })
@@ -419,6 +420,67 @@ describe('LearningNeedsService authorization and snapshots', () => {
     await expect(service.saveDraft('student-1', 'booking-1', { answers })).rejects.toBeInstanceOf(
       BadRequestException
     );
+  });
+
+  it('rejects sharing and editing a paid booking that was cancelled after a slot conflict', async () => {
+    const cancelledBooking = { ...booking(), status: ETrialLessonStatus.CANCELLED };
+    const prisma = { trialLessonBooking: { findUnique: async () => cancelledBooking } };
+    const learningNeedsShared = vi.fn();
+    const service = new LearningNeedsService(prisma as never, { learningNeedsShared } as never);
+
+    await expect(service.saveDraft('student-1', 'booking-1', { answers })).rejects.toBeInstanceOf(
+      BadRequestException
+    );
+    await expect(service.share('student-1', 'booking-1', 1)).rejects.toBeInstanceOf(
+      BadRequestException
+    );
+    expect(learningNeedsShared).not.toHaveBeenCalled();
+  });
+
+  it('excludes cancelled paid bookings from the chat pin context', async () => {
+    const findEligible = vi.fn().mockResolvedValue(null);
+    const prisma = {
+      userDmChannel: {
+        findFirst: async () => ({ id: 'channel-1', senderId: 'student-1', recipientId: 'tutor-user-1' }),
+      },
+      learningNeeds: { updateMany: async () => ({ count: 0 }), findFirst: async () => null },
+      trialLessonBooking: { findFirst: findEligible },
+    };
+    const service = new LearningNeedsService(prisma as never);
+
+    const result = await service.getCurrentForChannel('student-1', 'dm-1');
+
+    expect(result.state).toBe('NO_ELIGIBLE_CONTEXT');
+    expect(findEligible).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ status: { not: ETrialLessonStatus.CANCELLED } }),
+    }));
+  });
+
+  it('does not show a previously shared pin after its booking is cancelled', async () => {
+    const findShared = vi.fn().mockResolvedValue(null);
+    const findEligible = vi.fn().mockResolvedValue(null);
+    const prisma = {
+      userDmChannel: {
+        findFirst: async () => ({ id: 'channel-1', senderId: 'student-1', recipientId: 'tutor-user-1' }),
+      },
+      learningNeeds: { updateMany: vi.fn().mockResolvedValue({ count: 0 }), findFirst: findShared },
+      trialLessonBooking: { findFirst: findEligible },
+    };
+    const service = new LearningNeedsService(prisma as never);
+
+    const result = await service.getCurrentForChannel('student-1', 'dm-1');
+
+    expect(result.state).toBe('NO_ELIGIBLE_CONTEXT');
+    expect(findShared).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        trialLessonBooking: { status: { not: ETrialLessonStatus.CANCELLED } },
+      }),
+    }));
+    expect(prisma.learningNeeds.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        trialLessonBooking: { status: { not: ETrialLessonStatus.CANCELLED } },
+      }),
+    }));
   });
 
   it('rejects invalid IANA timezone during saveDraft', async () => {

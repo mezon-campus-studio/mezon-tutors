@@ -162,6 +162,7 @@ export class TrialLessonBookingController {
     const statusIn = query.statusIn?.length ? query.statusIn : undefined
 
     return this.trialLessonBookingService.getTutorBookingRequests(user.sub, {
+      bookingId: query.bookingId,
       status: statusIn?.length ? undefined : query.status,
       statusIn,
       orderBy: statusIn?.length ? 'startAt' : undefined,

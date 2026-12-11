@@ -35,6 +35,8 @@ import {
 } from '@/services';
 import { userAtom } from '@/store';
 import { SendMessageModal } from '@/components/common/SendMessageModal';
+import { useLearningNeedsForBooking } from '@/services/learning-needs/learning-needs.api';
+import { LearningNeedsDialog } from '@/views/main/learning-needs/LearningNeedsDialog';
 import BookingRequestStatusBadge from '../components/BookingRequestStatusBadge';
 
 type BookingRequestDetailViewProps = {
@@ -67,16 +69,19 @@ export default function BookingRequestDetailView({
     detectBrowserTimezone(),
   );
   const [messageModalOpen, setMessageModalOpen] = useState(false);
+  const [learningNeedsOpen, setLearningNeedsOpen] = useState(false);
 
   const { data, isLoading } = useGetMyTrialLessonBookingRequests({
+    bookingId,
     page: 1,
-    limit: 100,
+    limit: 10,
   });
 
   const booking: TrialLessonBookingRequestItem | undefined = useMemo(
     () => data?.items.find((item) => item.id === bookingId),
     [data, bookingId],
   );
+  const { data: learningNeeds } = useLearningNeedsForBooking(bookingId, Boolean(booking));
 
   const start = booking
     ? dayjs.utc(booking.startAt).tz(userTimezone).locale(locale)
@@ -271,6 +276,15 @@ export default function BookingRequestDetailView({
             <p className="mt-1 text-sm text-slate-500">{t('actions.hint')}</p>
 
             <div className="mt-4 flex flex-col gap-2.5">
+              {learningNeeds?.shared ? (
+                <Button
+                  variant="outline"
+                  className="h-11 rounded-full"
+                  onClick={() => setLearningNeedsOpen(true)}
+                >
+                  {t('actions.learningNeeds')}
+                </Button>
+              ) : null}
               <Button
                 variant="gradient"
                 className="h-11 rounded-full"
@@ -299,6 +313,12 @@ export default function BookingRequestDetailView({
           recipientId={booking.studentId}
           recipientMezonUserId={booking.studentMezonUserId ?? ''}
           onOpenChangeAction={setMessageModalOpen}
+        />
+        <LearningNeedsDialog
+          bookingId={bookingId}
+          open={learningNeedsOpen}
+          onOpenChange={setLearningNeedsOpen}
+          initialView="summary"
         />
       </div>
     </div>

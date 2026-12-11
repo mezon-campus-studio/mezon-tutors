@@ -1,9 +1,13 @@
 import { Transform } from 'class-transformer'
-import { IsArray, IsEnum, IsOptional } from 'class-validator'
+import { IsArray, IsEnum, IsOptional, IsUUID } from 'class-validator'
 import { ETrialLessonStatus } from '@mezon-tutors/db'
 import { PaginationDto } from '../../../common/dto/pagination.dto'
 
 export class GetMyTrialLessonBookingsDto extends PaginationDto {
+  @IsOptional()
+  @IsUUID()
+  bookingId?: string
+
   @IsOptional()
   @IsEnum(ETrialLessonStatus)
   status?: ETrialLessonStatus

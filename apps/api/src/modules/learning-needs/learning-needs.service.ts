@@ -6,7 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { ELearningNeedsSyncStatus, EPaymentStatus, Prisma } from '@mezon-tutors/db';
+import { ELearningNeedsSyncStatus, EPaymentStatus, ETrialLessonStatus, Prisma } from '@mezon-tutors/db';
 import type {
   CurrentLearningNeedsPinDto,
   LearningNeedsAnswersV1,
@@ -243,6 +243,7 @@ export class LearningNeedsService {
       where: {
         userDmChannelId: null,
         sharedAt: { not: null },
+        trialLessonBooking: { status: { not: ETrialLessonStatus.CANCELLED } },
         OR: [
           { studentId: userId, tutor: { userId: peerId } },
           { studentId: peerId, tutor: { userId } },
@@ -260,6 +261,7 @@ export class LearningNeedsService {
         userDmChannelId: channel.id,
         syncStatus: ELearningNeedsSyncStatus.SYNCED,
         sharedAt: { not: null },
+        trialLessonBooking: { status: { not: ETrialLessonStatus.CANCELLED } },
       },
       include: {
         tutor: {
@@ -287,6 +289,7 @@ export class LearningNeedsService {
     const eligibleBooking = await this.prisma.trialLessonBooking.findFirst({
       where: {
         paymentStatus: EPaymentStatus.SUCCEEDED,
+        status: { not: ETrialLessonStatus.CANCELLED },
         OR: [
           { studentId: userId, tutor: { userId: peerId } },
           { studentId: peerId, tutor: { userId } },
@@ -392,8 +395,8 @@ export class LearningNeedsService {
     if (booking.studentId !== userId) {
       throw new NotFoundException('Booking not found');
     }
-    if (booking.paymentStatus !== EPaymentStatus.SUCCEEDED) {
-      throw new BadRequestException('Learning needs are available after successful payment');
+    if (booking.paymentStatus !== EPaymentStatus.SUCCEEDED || booking.status === ETrialLessonStatus.CANCELLED) {
+      throw new BadRequestException('Learning needs require an active paid booking');
     }
     return booking;
   }
